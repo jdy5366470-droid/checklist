@@ -20,17 +20,27 @@
       --text: #e8e6e1; --text2: #9b9a97; --text3: #6b6862;
     }
   }
-  body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; background: var(--bg2); color: var(--text); min-height: 100vh; padding: 40px 20px; }
-  .app { max-width: 640px; margin: 0 auto; }
-  .header { display: flex; align-items: flex-end; justify-content: space-between; margin-bottom: 28px; }
+  body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; background: var(--bg2); color: var(--text); min-height: 100vh; }
+  .login-screen { display: flex; flex-direction: column; align-items: center; justify-content: center; min-height: 100vh; gap: 20px; }
+  .login-box { background: var(--bg); border: 0.5px solid var(--border); border-radius: var(--radius); padding: 40px 36px; text-align: center; max-width: 340px; width: 90%; }
+  .login-box h1 { font-size: 20px; font-weight: 600; margin-bottom: 8px; }
+  .login-box p { font-size: 13px; color: var(--text3); margin-bottom: 28px; }
+  .google-btn { display: flex; align-items: center; justify-content: center; gap: 10px; width: 100%; padding: 11px 16px; border-radius: 8px; border: 0.5px solid var(--border2); background: var(--bg); font-size: 14px; font-weight: 500; color: var(--text); cursor: pointer; transition: background 0.15s; }
+  .google-btn:hover { background: var(--bg2); }
+  .google-btn img { width: 18px; height: 18px; }
+  .app { display: none; max-width: 640px; margin: 0 auto; padding: 40px 20px; }
+  .app.visible { display: block; }
+  .header { display: flex; align-items: flex-end; justify-content: space-between; margin-bottom: 28px; flex-wrap: wrap; gap: 8px; }
   .header h1 { font-size: 22px; font-weight: 600; color: var(--text); letter-spacing: -0.02em; }
-  .header-right { display: flex; align-items: center; gap: 12px; }
+  .header-right { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
   .date-label { font-size: 13px; color: var(--text3); }
   .sync-status { font-size: 11px; padding: 3px 8px; border-radius: 20px; border: 0.5px solid var(--border); color: var(--text3); background: var(--bg); display: flex; align-items: center; gap: 4px; }
   .sync-dot { width: 6px; height: 6px; border-radius: 50%; background: var(--text3); }
   .sync-dot.ok { background: #0f7b6c; }
   .sync-dot.loading { background: #dfab01; animation: pulse 1s infinite; }
   @keyframes pulse { 0%,100%{opacity:1} 50%{opacity:0.3} }
+  .logout-btn { font-size: 12px; color: var(--text3); background: none; border: 0.5px solid var(--border); border-radius: 20px; padding: 3px 10px; cursor: pointer; transition: all 0.15s; }
+  .logout-btn:hover { color: var(--text); border-color: var(--border2); }
   .folder-list { display: flex; flex-direction: column; gap: 10px; }
   .folder { background: var(--bg); border: 0.5px solid var(--border); border-radius: var(--radius); overflow: hidden; transition: box-shadow 0.15s; }
   .folder:hover { box-shadow: 0 2px 8px rgba(0,0,0,0.06); }
@@ -86,7 +96,17 @@
 </style>
 </head>
 <body>
-<div class="app">
+<div class="login-screen" id="login-screen">
+  <div class="login-box">
+    <h1>📋 나의 체크리스트</h1>
+    <p>구글 계정으로 로그인하면<br>모든 기기에서 동기화돼요</p>
+    <button class="google-btn" id="login-btn">
+      <img src="https://www.gstatic.com/firebasejs/ui/2.0.0/images/auth/google.svg" alt="Google">
+      Google로 로그인
+    </button>
+  </div>
+</div>
+<div class="app" id="app">
   <div class="header">
     <h1>📋 나의 체크리스트</h1>
     <div class="header-right">
@@ -95,243 +115,42 @@
         <span id="sync-text">연결 중...</span>
       </div>
       <span class="date-label" id="today-date"></span>
+      <button class="logout-btn" id="logout-btn">로그아웃</button>
     </div>
   </div>
   <div id="folder-list"><div class="loading-screen"><i class="ti ti-loader" style="font-size:18px"></i> 데이터 불러오는 중...</div></div>
 </div>
-
 <script type="module">
 import { initializeApp } from "https://www.gstatic.com/firebasejs/11.7.1/firebase-app.js";
-import { getFirestore, doc, getDoc, setDoc, onSnapshot } from "https://www.gstatic.com/firebasejs/11.7.1/firebase-firestore.js";
-
-const firebaseConfig = {
-  apiKey: "AIzaSyB7h3yRrlj6pJNtqEGYbpR9uTDynXQi0S4",
-  authDomain: "my-checklist11.firebaseapp.com",
-  projectId: "my-checklist11",
-  storageBucket: "my-checklist11.firebasestorage.app",
-  messagingSenderId: "54806933053",
-  appId: "1:54806933053:web:61d499b8a9c1635529c454"
-};
-
+import { getFirestore, doc, setDoc, onSnapshot } from "https://www.gstatic.com/firebasejs/11.7.1/firebase-firestore.js";
+import { getAuth, signInWithPopup, GoogleAuthProvider, signOut, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/11.7.1/firebase-auth.js";
+const firebaseConfig = { apiKey: "AIzaSyB7h3yRrlj6pJNtqEGYbpR9uTDynXQi0S4", authDomain: "my-checklist11.firebaseapp.com", projectId: "my-checklist11", storageBucket: "my-checklist11.firebasestorage.app", messagingSenderId: "54806933053", appId: "1:54806933053:web:61d499b8a9c1635529c454" };
 const app = initializeApp(firebaseConfig);
 const db = getFirestore(app);
-const DOC_REF = doc(db, "checklist", "main");
-
-const DEFAULT_DATA = {
-  folders: [
-    { id: 'shopping', label: '구매(필요) 품목', icon: 'ti-shopping-cart', open: false, tasks: [] },
-    { id: 'today',    label: '오늘 할 일',      icon: 'ti-sun',           open: true,  tasks: [] },
-    { id: 'week',     label: '이번주 내로 할 일', icon: 'ti-calendar-week', open: false, tasks: [] },
-    { id: 'month',    label: '이번 달 할 일',    icon: 'ti-calendar-month',open: false, tasks: [] },
-    { id: 'study',    label: '공부',            icon: 'ti-book',          open: false, subfolders: [] }
-  ]
-};
-
-let data = null;
-let isSaving = false;
-let pendingSave = false;
-
-function setSyncStatus(state) {
-  const dot = document.getElementById('sync-dot');
-  const txt = document.getElementById('sync-text');
-  dot.className = 'sync-dot';
-  if (state === 'ok') { dot.classList.add('ok'); txt.textContent = '동기화됨'; }
-  else if (state === 'saving') { dot.classList.add('loading'); txt.textContent = '저장 중...'; }
-  else if (state === 'error') { txt.textContent = '오류'; }
-  else { dot.classList.add('loading'); txt.textContent = '연결 중...'; }
-}
-
-async function save() {
-  if (isSaving) { pendingSave = true; return; }
-  isSaving = true;
-  setSyncStatus('saving');
-  try {
-    await setDoc(DOC_REF, JSON.parse(JSON.stringify(data)));
-    setSyncStatus('ok');
-  } catch(e) {
-    setSyncStatus('error');
-  }
-  isSaving = false;
-  if (pendingSave) { pendingSave = false; save(); }
-}
-
+const auth = getAuth(app);
+const provider = new GoogleAuthProvider();
+const DEFAULT_DATA = { folders: [ { id: 'shopping', label: '구매(필요) 품목', icon: 'ti-shopping-cart', open: false, tasks: [] }, { id: 'today', label: '오늘 할 일', icon: 'ti-sun', open: true, tasks: [] }, { id: 'week', label: '이번주 내로 할 일', icon: 'ti-calendar-week', open: false, tasks: [] }, { id: 'month', label: '이번 달 할 일', icon: 'ti-calendar-month', open: false, tasks: [] }, { id: 'study', label: '공부', icon: 'ti-book', open: false, subfolders: [] } ] };
+let data = null, currentUser = null, unsubscribe = null, isSaving = false, pendingSave = false;
+document.getElementById('login-btn').addEventListener('click', () => { signInWithPopup(auth, provider).catch(e => alert('로그인 실패: ' + e.message)); });
+document.getElementById('logout-btn').addEventListener('click', () => { if (unsubscribe) unsubscribe(); signOut(auth); });
+onAuthStateChanged(auth, (user) => {
+  if (user) { currentUser = user; document.getElementById('login-screen').style.display = 'none'; document.getElementById('app').classList.add('visible'); startSync(); }
+  else { currentUser = null; document.getElementById('login-screen').style.display = 'flex'; document.getElementById('app').classList.remove('visible'); if (unsubscribe) { unsubscribe(); unsubscribe = null; } }
+});
+function getDocRef() { return doc(db, "checklists", currentUser.uid); }
+function setSyncStatus(state) { const dot = document.getElementById('sync-dot'); const txt = document.getElementById('sync-text'); dot.className = 'sync-dot'; if (state === 'ok') { dot.classList.add('ok'); txt.textContent = '동기화됨'; } else if (state === 'saving') { dot.classList.add('loading'); txt.textContent = '저장 중...'; } else { dot.classList.add('loading'); txt.textContent = '연결 중...'; } }
+async function save() { if (!currentUser) return; if (isSaving) { pendingSave = true; return; } isSaving = true; setSyncStatus('saving'); try { await setDoc(getDocRef(), JSON.parse(JSON.stringify(data))); setSyncStatus('ok'); } catch(e) { console.error(e); } isSaving = false; if (pendingSave) { pendingSave = false; save(); } }
+function startSync() { unsubscribe = onSnapshot(getDocRef(), (snapshot) => { if (snapshot.exists()) { data = snapshot.data(); } else { data = JSON.parse(JSON.stringify(DEFAULT_DATA)); setDoc(getDocRef(), data); } setSyncStatus('ok'); renderApp(); }); }
 function mkId() { return Date.now().toString(36) + Math.random().toString(36).slice(2,6); }
-
-function todayStr() {
-  const d = new Date();
-  const days = ['일','월','화','수','목','금','토'];
-  return `${d.getFullYear()}년 ${d.getMonth()+1}월 ${d.getDate()}일 (${days[d.getDay()]})`;
-}
-
+function todayStr() { const d = new Date(); const days = ['일','월','화','수','목','금','토']; return `${d.getFullYear()}년 ${d.getMonth()+1}월 ${d.getDate()}일 (${days[d.getDay()]})`; }
 function countDone(tasks) { return (tasks||[]).filter(t => t.done).length; }
 function pct(tasks) { return tasks&&tasks.length ? Math.round(countDone(tasks)/tasks.length*100) : 0; }
-
-function renderApp() {
-  document.getElementById('today-date').textContent = todayStr();
-  const fl = document.getElementById('folder-list');
-  fl.innerHTML = '';
-  data.folders.forEach(f => fl.appendChild(renderFolder(f)));
-}
-
-function renderFolder(f) {
-  const isStudy = f.id === 'study';
-  const tasks = isStudy ? [] : (f.tasks || []);
-  const doneC = countDone(tasks);
-  const totC = tasks.length;
-  const metaText = isStudy ? `${(f.subfolders||[]).length}개 폴더` : (totC ? `${doneC}/${totC}` : '');
-
-  const el = document.createElement('div');
-  el.className = 'folder';
-  el.innerHTML = `
-    <div class="folder-header">
-      <i class="ti ${f.icon} folder-icon" aria-hidden="true"></i>
-      <span class="folder-title">${f.label}</span>
-      ${metaText ? `<span class="badge">${metaText}</span>` : ''}
-      <i class="ti ti-chevron-right chevron ${f.open?'open':''}" aria-hidden="true"></i>
-    </div>
-    <div class="folder-body ${f.open?'open':''}"></div>
-  `;
-  el.querySelector('.folder-header').addEventListener('click', () => { f.open=!f.open; save(); renderApp(); });
-  const body = el.querySelector('.folder-body');
-  if (f.open) {
-    if (isStudy) body.appendChild(renderStudyBody(f));
-    else body.appendChild(renderTaskBody(f, tasks));
-  }
-  return el;
-}
-
-function renderTaskBody(container, tasks) {
-  const wrap = document.createElement('div');
-  wrap.innerHTML = `
-    <div class="progress-bar"><div class="progress-fill" style="width:${pct(tasks)}%"></div></div>
-    <div class="task-list"></div>
-    <div class="add-row">
-      <button class="add-btn"><i class="ti ti-plus" aria-hidden="true"></i> 항목 추가</button>
-      <input class="add-input" placeholder="입력 후 Enter..." />
-    </div>
-  `;
-  const tl = wrap.querySelector('.task-list');
-  if (!tasks.length) tl.innerHTML = '<div class="empty-msg">아직 항목이 없어요</div>';
-  tasks.forEach(t => tl.appendChild(renderTask(container, t)));
-  const addBtn = wrap.querySelector('.add-btn');
-  const addInp = wrap.querySelector('.add-input');
-  addBtn.addEventListener('click', () => { addInp.classList.add('visible'); addInp.focus(); });
-  addInp.addEventListener('keydown', e => {
-    if (e.key === 'Enter' && addInp.value.trim()) {
-      if (!container.tasks) container.tasks = [];
-      container.tasks.push({ id: mkId(), text: addInp.value.trim(), done: false });
-      addInp.value = '';
-      save(); renderApp();
-    }
-    if (e.key === 'Escape') { addInp.value = ''; addInp.classList.remove('visible'); }
-  });
-  return wrap;
-}
-
-function renderTask(container, t) {
-  const row = document.createElement('div');
-  row.className = 'task-row';
-  row.innerHTML = `
-    <div class="task-cb ${t.done?'checked':''}" tabindex="0" role="checkbox" aria-checked="${t.done}"></div>
-    <span class="task-text ${t.done?'done':''}" contenteditable="false">${t.text}</span>
-    <button class="task-del" aria-label="삭제"><i class="ti ti-x" aria-hidden="true"></i></button>
-  `;
-  const cb = row.querySelector('.task-cb');
-  const txt = row.querySelector('.task-text');
-  const del = row.querySelector('.task-del');
-  cb.addEventListener('click', () => { t.done=!t.done; save(); renderApp(); });
-  cb.addEventListener('keydown', e => { if(e.key===' '||e.key==='Enter'){t.done=!t.done;save();renderApp();} });
-  txt.addEventListener('dblclick', () => {
-    txt.contentEditable='true'; txt.focus();
-    const r=document.createRange(); r.selectNodeContents(txt);
-    const s=window.getSelection(); s.removeAllRanges(); s.addRange(r);
-  });
-  txt.addEventListener('blur', () => { const v=txt.textContent.trim(); if(v)t.text=v; txt.contentEditable='false'; save(); });
-  txt.addEventListener('keydown', e => { if(e.key==='Enter'){e.preventDefault();txt.blur();} });
-  del.addEventListener('click', () => {
-    container.tasks=(container.tasks||[]).filter(x=>x.id!==t.id); save(); renderApp();
-  });
-  return row;
-}
-
-function renderStudyBody(f) {
-  f.subfolders = f.subfolders || [];
-  const wrap = document.createElement('div');
-  wrap.className = 'subfolder-section';
-  wrap.innerHTML = `
-    <div class="sub-header">
-      <span class="sub-label">과목 / 주제</span>
-      <button class="sub-add-btn"><i class="ti ti-plus" aria-hidden="true"></i> 폴더 추가</button>
-    </div>
-    <div class="sub-name-wrap">
-      <input class="sub-name-inp" placeholder="폴더 이름 입력 후 Enter..." />
-    </div>
-    <div class="sub-list"></div>
-  `;
-  const sl = wrap.querySelector('.sub-list');
-  const nameWrap = wrap.querySelector('.sub-name-wrap');
-  const nameInp = wrap.querySelector('.sub-name-inp');
-  if (!f.subfolders.length) sl.innerHTML = '<div class="empty-msg">+ 버튼으로 과목별 폴더를 만들어보세요</div>';
-  f.subfolders.forEach(sf => sl.appendChild(renderSubfolder(f, sf)));
-  wrap.querySelector('.sub-add-btn').addEventListener('click', () => {
-    nameWrap.style.display = nameWrap.style.display==='block' ? 'none' : 'block';
-    if (nameWrap.style.display==='block') nameInp.focus();
-  });
-  nameInp.addEventListener('keydown', e => {
-    if (e.key==='Enter' && nameInp.value.trim()) {
-      f.subfolders.push({ id:mkId(), label:nameInp.value.trim(), open:false, tasks:[] });
-      nameInp.value=''; nameWrap.style.display='none'; save(); renderApp();
-    }
-    if (e.key==='Escape') { nameInp.value=''; nameWrap.style.display='none'; }
-  });
-  return wrap;
-}
-
-function renderSubfolder(f, sf) {
-  sf.tasks = sf.tasks || [];
-  const doneC = countDone(sf.tasks);
-  const totC = sf.tasks.length;
-  const el = document.createElement('div');
-  el.className = 'subfolder';
-  el.innerHTML = `
-    <div class="subfolder-header">
-      <i class="ti ti-folder folder-icon" aria-hidden="true"></i>
-      <span class="subfolder-title">${sf.label}</span>
-      ${totC ? `<span class="badge">${doneC}/${totC}</span>` : ''}
-      <i class="ti ti-chevron-right chevron ${sf.open?'open':''}" style="font-size:13px" aria-hidden="true"></i>
-      <button class="subfolder-del" title="폴더 삭제"><i class="ti ti-trash" aria-hidden="true"></i></button>
-    </div>
-    <div class="subfolder-body ${sf.open?'open':''}"></div>
-  `;
-  const hdr = el.querySelector('.subfolder-header');
-  const body = el.querySelector('.subfolder-body');
-  hdr.addEventListener('click', e => {
-    if (e.target.closest('.subfolder-del')) return;
-    sf.open=!sf.open; save(); renderApp();
-  });
-  el.querySelector('.subfolder-del').addEventListener('click', e => {
-    e.stopPropagation();
-    if (confirm(`"${sf.label}" 폴더를 삭제할까요?`)) {
-      f.subfolders=f.subfolders.filter(x=>x.id!==sf.id); save(); renderApp();
-    }
-  });
-  if (sf.open) body.appendChild(renderTaskBody(sf, sf.tasks));
-  return el;
-}
-
-// 실시간 동기화 — 다른 기기에서 변경되면 자동 반영
-onSnapshot(DOC_REF, (snapshot) => {
-  if (snapshot.exists()) {
-    data = snapshot.data();
-  } else {
-    data = JSON.parse(JSON.stringify(DEFAULT_DATA));
-    setDoc(DOC_REF, data);
-  }
-  setSyncStatus('ok');
-  renderApp();
-}, (error) => {
-  setSyncStatus('error');
-});
+function renderApp() { document.getElementById('today-date').textContent = todayStr(); const fl = document.getElementById('folder-list'); fl.innerHTML = ''; data.folders.forEach(f => fl.appendChild(renderFolder(f))); }
+function renderFolder(f) { const isStudy = f.id === 'study'; const tasks = isStudy ? [] : (f.tasks || []); const doneC = countDone(tasks); const totC = tasks.length; const metaText = isStudy ? `${(f.subfolders||[]).length}개 폴더` : (totC ? `${doneC}/${totC}` : ''); const el = document.createElement('div'); el.className = 'folder'; el.innerHTML = `<div class="folder-header"><i class="ti ${f.icon} folder-icon" aria-hidden="true"></i><span class="folder-title">${f.label}</span>${metaText ? `<span class="badge">${metaText}</span>` : ''}<i class="ti ti-chevron-right chevron ${f.open?'open':''}" aria-hidden="true"></i></div><div class="folder-body ${f.open?'open':''}"></div>`; el.querySelector('.folder-header').addEventListener('click', () => { f.open=!f.open; save(); renderApp(); }); const body = el.querySelector('.folder-body'); if (f.open) { if (isStudy) body.appendChild(renderStudyBody(f)); else body.appendChild(renderTaskBody(f, tasks)); } return el; }
+function renderTaskBody(container, tasks) { const wrap = document.createElement('div'); wrap.innerHTML = `<div class="progress-bar"><div class="progress-fill" style="width:${pct(tasks)}%"></div></div><div class="task-list"></div><div class="add-row"><button class="add-btn"><i class="ti ti-plus" aria-hidden="true"></i> 항목 추가</button><input class="add-input" placeholder="입력 후 Enter..." /></div>`; const tl = wrap.querySelector('.task-list'); if (!tasks.length) tl.innerHTML = '<div class="empty-msg">아직 항목이 없어요</div>'; tasks.forEach(t => tl.appendChild(renderTask(container, t))); const addBtn = wrap.querySelector('.add-btn'); const addInp = wrap.querySelector('.add-input'); addBtn.addEventListener('click', () => { addInp.classList.add('visible'); addInp.focus(); }); addInp.addEventListener('keydown', e => { if (e.key === 'Enter' && addInp.value.trim()) { if (!container.tasks) container.tasks = []; container.tasks.push({ id: mkId(), text: addInp.value.trim(), done: false }); addInp.value = ''; save(); renderApp(); } if (e.key === 'Escape') { addInp.value = ''; addInp.classList.remove('visible'); } }); return wrap; }
+function renderTask(container, t) { const row = document.createElement('div'); row.className = 'task-row'; row.innerHTML = `<div class="task-cb ${t.done?'checked':''}" tabindex="0" role="checkbox" aria-checked="${t.done}"></div><span class="task-text ${t.done?'done':''}" contenteditable="false">${t.text}</span><button class="task-del" aria-label="삭제"><i class="ti ti-x" aria-hidden="true"></i></button>`; const cb = row.querySelector('.task-cb'); const txt = row.querySelector('.task-text'); const del = row.querySelector('.task-del'); cb.addEventListener('click', () => { t.done=!t.done; save(); renderApp(); }); cb.addEventListener('keydown', e => { if(e.key===' '||e.key==='Enter'){t.done=!t.done;save();renderApp();} }); txt.addEventListener('dblclick', () => { txt.contentEditable='true'; txt.focus(); const r=document.createRange(); r.selectNodeContents(txt); const s=window.getSelection(); s.removeAllRanges(); s.addRange(r); }); txt.addEventListener('blur', () => { const v=txt.textContent.trim(); if(v)t.text=v; txt.contentEditable='false'; save(); }); txt.addEventListener('keydown', e => { if(e.key==='Enter'){e.preventDefault();txt.blur();} }); del.addEventListener('click', () => { container.tasks=(container.tasks||[]).filter(x=>x.id!==t.id); save(); renderApp(); }); return row; }
+function renderStudyBody(f) { f.subfolders = f.subfolders || []; const wrap = document.createElement('div'); wrap.className = 'subfolder-section'; wrap.innerHTML = `<div class="sub-header"><span class="sub-label">과목 / 주제</span><button class="sub-add-btn"><i class="ti ti-plus" aria-hidden="true"></i> 폴더 추가</button></div><div class="sub-name-wrap"><input class="sub-name-inp" placeholder="폴더 이름 입력 후 Enter..." /></div><div class="sub-list"></div>`; const sl = wrap.querySelector('.sub-list'); const nameWrap = wrap.querySelector('.sub-name-wrap'); const nameInp = wrap.querySelector('.sub-name-inp'); if (!f.subfolders.length) sl.innerHTML = '<div class="empty-msg">+ 버튼으로 과목별 폴더를 만들어보세요</div>'; f.subfolders.forEach(sf => sl.appendChild(renderSubfolder(f, sf))); wrap.querySelector('.sub-add-btn').addEventListener('click', () => { nameWrap.style.display = nameWrap.style.display==='block' ? 'none' : 'block'; if (nameWrap.style.display==='block') nameInp.focus(); }); nameInp.addEventListener('keydown', e => { if (e.key==='Enter' && nameInp.value.trim()) { f.subfolders.push({ id:mkId(), label:nameInp.value.trim(), open:false, tasks:[] }); nameInp.value=''; nameWrap.style.display='none'; save(); renderApp(); } if (e.key==='Escape') { nameInp.value=''; nameWrap.style.display='none'; } }); return wrap; }
+function renderSubfolder(f, sf) { sf.tasks = sf.tasks || []; const doneC = countDone(sf.tasks); const totC = sf.tasks.length; const el = document.createElement('div'); el.className = 'subfolder'; el.innerHTML = `<div class="subfolder-header"><i class="ti ti-folder folder-icon" aria-hidden="true"></i><span class="subfolder-title">${sf.label}</span>${totC ? `<span class="badge">${doneC}/${totC}</span>` : ''}<i class="ti ti-chevron-right chevron ${sf.open?'open':''}" style="font-size:13px" aria-hidden="true"></i><button class="subfolder-del" title="폴더 삭제"><i class="ti ti-trash" aria-hidden="true"></i></button></div><div class="subfolder-body ${sf.open?'open':''}"></div>`; const hdr = el.querySelector('.subfolder-header'); const body = el.querySelector('.subfolder-body'); hdr.addEventListener('click', e => { if (e.target.closest('.subfolder-del')) return; sf.open=!sf.open; save(); renderApp(); }); el.querySelector('.subfolder-del').addEventListener('click', e => { e.stopPropagation(); if (confirm(`"${sf.label}" 폴더를 삭제할까요?`)) { f.subfolders=f.subfolders.filter(x=>x.id!==sf.id); save(); renderApp(); } }); if (sf.open) body.appendChild(renderTaskBody(sf, sf.tasks)); return el; }
 </script>
 </body>
 </html>
